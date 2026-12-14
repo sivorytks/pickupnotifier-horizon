@@ -1,6 +1,6 @@
 [package]
-name = "mod-pickupnotifier"
-version = "0.1.0"
+name = "mod-pickupnotifier_port"
+version = "0.1.1"
 edition = "2024"
 license = "MPL-2.0"
 publish = false

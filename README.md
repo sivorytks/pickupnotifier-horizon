@@ -13,9 +13,9 @@ A port of [Pick Up Notifier](https://modrinth.com/mod/pick-up-notifier) by Fuzs
 - Its own settings window with four tabs (what to show, the row, timing, position), sliders,
   descriptions and "Reset all": Options > Mods > Pick Up Notifier > Config > Settings. Text colour
   is picked from the sixteen chat colours. The window needs a mouse (Esc closes it); the settings
-  are also plain lines in `config/pickupnotifier.txt`.
+  are also plain lines in `config/pickupnotifier_port.txt`.
 - Items to never show: one id (`minecraft:dirt`) or whole mod (`somemod:*`) per line in
-  `config/pickupnotifier-hidden.txt`. The file is created on first run and re-read every 5 seconds.
+  `config/pickupnotifier_port-hidden.txt`. The file is created on first run and re-read every 5 seconds.
 - English and Russian.
 
 ## Where pickups come from
@@ -63,7 +63,7 @@ the mod and an empty list, 858-867 with 18 rows on screen.
 cargo horizon-mod build --wasm
 ```
 
-writes `target/horizon-mod/pickupnotifier.hmod`. Unit tests: `cargo test`.
+writes `target/horizon-mod/pickupnotifier_port.hmod`. Unit tests: `cargo test`.
 
 ## License
 

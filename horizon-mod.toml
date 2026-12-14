@@ -1,6 +1,6 @@
-id = "pickupnotifier"
+id = "pickupnotifier_port"
 name = "Pick Up Notifier (unofficial port)"
-version = "0.1.0"
+version = "0.1.1"
 description = "Be notified about all the things you've just collected."
 authors = ["sivorytks"]
 license = "MPL-2.0"
@@ -10,6 +10,6 @@ side = "client"
 capabilities = ["registries"]
 
 [wasm]
-sha512 = "7eb96fa000bfe8e255c3b67def373ee812d9c5b64643d3958884e0fda010e408642a56e803d59747dbd65bdd0877af1ca75e093f745a779b572f8900060eca7b"
+sha512 = "dbea5e6c3ad1c36921e266584577d7d4d7bb8360cd3fb2daf6a03056c6a72d9bef4ae4e0e4360944cafd597a16580c14f067ca8a31e26f3d1a153f321d21c07c"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"
 

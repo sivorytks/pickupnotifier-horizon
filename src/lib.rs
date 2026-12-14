@@ -32,10 +32,10 @@ use mod_api::{
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 
-pub const ID: &str = "pickupnotifier";
-const LAYER: &str = "pickupnotifier:pick_up_entries";
+pub const ID: &str = "pickupnotifier_port";
+const LAYER: &str = "pickupnotifier_port:pick_up_entries";
 /// Items the list never shows, one id (or `namespace:*`) a line, in the game's `config/`.
-const HIDDEN_FILE: &str = "pickupnotifier-hidden.txt";
+const HIDDEN_FILE: &str = "pickupnotifier_port-hidden.txt";
 const HIDDEN_TEMPLATE: &str = "\
 # Items Pick Up Notifier never shows, one per line.
 # An item id (minecraft:cobblestone) or a whole mod (somemod:*).
@@ -220,10 +220,10 @@ fn labels(host: &dyn ClientHost) -> Labels {
     let word =
         |key: &str, english: &str| host.translate(key).unwrap_or_else(|| english.to_string());
     Labels {
-        title: word("pickupnotifier.setting.text_color", "Text color"),
+        title: word("pickupnotifier_port.setting.text_color", "Text color"),
         done: word("gui.done", "Done"),
-        names: COLORS.map(|(name, _)| word(&format!("pickupnotifier.color.{name}"), name)),
-        sample: word("pickupnotifier.palette.sample", "1x Golden Apple"),
+        names: COLORS.map(|(name, _)| word(&format!("pickupnotifier_port.color.{name}"), name)),
+        sample: word("pickupnotifier_port.palette.sample", "1x Golden Apple"),
     }
 }
 
@@ -397,10 +397,10 @@ struct PickUpNotifier;
 impl Hooks for PickUpNotifier {
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
         // Two options that read the same: every press changes the value, which opens the window.
-        let open = ["pickupnotifier.option.open_menu"; 2];
+        let open = ["pickupnotifier_port.option.open_menu"; 2];
         let _ = r.register_setting(SettingSpec::choice(
             OPEN_MENU,
-            "pickupnotifier.setting.open_menu",
+            "pickupnotifier_port.setting.open_menu",
             open,
             0,
         ));

@@ -1,4 +1,4 @@
-//! What the world's side tells the player's side, on the channel `pickupnotifier:pickup`.
+//! What the world's side tells the player's side, on the channel `pickupnotifier_port:pickup`.
 //!
 //! An item travels as its id and components rather than as a process-local key, so it reads
 //! the same on a LAN guest or behind a dedicated server.
@@ -6,7 +6,7 @@
 use mod_api::wire::{Reader, Writer};
 use mod_api::{Components, ItemStack};
 
-pub const CHANNEL: &str = "pickupnotifier:pickup";
+pub const CHANNEL: &str = "pickupnotifier_port:pickup";
 
 /// What a player picked up, or the greeting that says this server reports pickups.
 #[derive(Clone, Debug, PartialEq)]

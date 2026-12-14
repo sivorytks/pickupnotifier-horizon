@@ -129,7 +129,7 @@ fn label(host: &dyn ClientHost, values: &Values, index: usize) -> String {
     let option = OPTIONS[index];
     let name = word(
         host,
-        &format!("pickupnotifier.setting.{}", option.key),
+        &format!("pickupnotifier_port.setting.{}", option.key),
         option.key,
     );
     let value = values.0[index];
@@ -140,19 +140,19 @@ fn label(host: &dyn ClientHost, values: &Values, index: usize) -> String {
             let choice = names[value as usize];
             word(
                 host,
-                &format!("pickupnotifier.option.{}.{choice}", option.key),
+                &format!("pickupnotifier_port.option.{}.{choice}", option.key),
                 choice,
             )
         }
         Kind::Color(_) => {
             let color = COLORS[value as usize].0;
-            word(host, &format!("pickupnotifier.color.{color}"), color)
+            word(host, &format!("pickupnotifier_port.color.{color}"), color)
         }
         // Times are kept in ticks and read in seconds.
         Kind::Range { .. } if option.key.ends_with("_time") => format!(
             "{} {}",
             value / 20.0,
-            word(host, "pickupnotifier.unit.seconds", "s")
+            word(host, "pickupnotifier_port.unit.seconds", "s")
         ),
         Kind::Range { .. } if option.key == "max_height" => {
             format!("{}%", (value * 100.0).round())
@@ -228,7 +228,7 @@ pub fn draw(
     draw.fill([x - 2.0, y - 2.0, w + 4.0, h + 4.0], 0xFF00_0000);
     draw.fill([x - 1.0, y - 1.0, w + 2.0, h + 2.0], 0xFFA0_A0A0);
     draw.fill([x, y, w, h], 0xFF20_2020);
-    let title = word(host, "pickupnotifier.menu.title", "Pick Up Notifier");
+    let title = word(host, "pickupnotifier_port.menu.title", "Pick Up Notifier");
     centred(draw, &title, [x, y + 4.0, w, 12.0], 0xFFFF_FFFF);
 
     for (tab, name) in TABS.iter().enumerate() {
@@ -240,7 +240,7 @@ pub fn draw(
             (false, false) => "gui/sprites/widget/tab",
         };
         draw.gui_nine_slice(sprite, rect, 0xFFFF_FFFF);
-        let label = word(host, &format!("pickupnotifier.tab.{name}"), name);
+        let label = word(host, &format!("pickupnotifier_port.tab.{name}"), name);
         let color = if tab == menu.tab {
             0xFFFF_FFFF
         } else {
@@ -266,7 +266,7 @@ pub fn draw(
         }
     }
 
-    let reset = word(host, "pickupnotifier.menu.reset", "Reset all");
+    let reset = word(host, "pickupnotifier_port.menu.reset", "Reset all");
     button(draw, footer(screen, 0), reset, pointer);
     button(
         draw,
@@ -276,7 +276,7 @@ pub fn draw(
     );
 
     if let Some(index) = hovered.filter(|_| menu.dragging.is_none()) {
-        let key = format!("pickupnotifier.setting.{}.tooltip", OPTIONS[index].key);
+        let key = format!("pickupnotifier_port.setting.{}.tooltip", OPTIONS[index].key);
         if let Some(description) = host.translate(&key) {
             let lines = wrap(draw, &description);
             let _ = draw.gui_tooltip(&lines, pointer);

@@ -1,10 +1,10 @@
 //! The mod's options: what they are, their values, the file that keeps them
-//! (`config/pickupnotifier.txt`) and the form the rest of the mod reads them in.
+//! (`config/pickupnotifier_port.txt`) and the form the rest of the mod reads them in.
 
 use crate::palette::{COLORS, WHITE};
 
 /// The file in the game's `config/` folder.
-pub const FILE: &str = "pickupnotifier.txt";
+pub const FILE: &str = "pickupnotifier_port.txt";
 
 pub const TABS: [&str; 4] = ["pickups", "row", "timing", "layout"];
 
