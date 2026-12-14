@@ -8,15 +8,17 @@
 mod draw;
 mod guess;
 mod log;
+mod menu;
 mod message;
 mod palette;
 mod settings;
 
 use crate::guess::Guess;
 use crate::log::{Entry, Kind, Log};
+use crate::menu::{Menu, Target};
 use crate::message::{Message, Stack};
 use crate::palette::{COLORS, Hit, Labels};
-use crate::settings::{Combine, Config, TEXT_COLOR};
+use crate::settings::{Combine, Config, Kind as SettingKind, OPTIONS, Values};
 use mod_api::{
     self, ClientHost, ClientPlayerCloneEvent, ClientPlayerLoggingOutEvent, ClientTickPostEvent,
     ConfigPath, DrawContext, Flow, GuiLayer, GuiLayerDrawEvent, GuiLayerPlacement, Hooks,
@@ -24,8 +26,9 @@ use mod_api::{
     ItemRarity, ItemResource, ItemStack, PayloadBytes, PayloadHandleError, PayloadId,
     PickupXpEvent, PlayerLoggedInEvent, PlayerPickupArrowEvent, RegisterGuiLayersEvent, Registrar,
     RegistrationContext, ScreenClosingEvent, ScreenKeyPressedPreEvent,
-    ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
-    ServerHost, SettingChangedEvent,
+    ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
+    ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, ServerHost,
+    SettingChangedEvent, SettingSpec, SoundPlay,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -39,6 +42,8 @@ const HIDDEN_TEMPLATE: &str = "\
 ";
 /// Ticks between two reads of the hidden items file.
 const HIDDEN_RELOAD: u32 = 100;
+/// The one row on the mod's page in Options > Mods: a button that opens the settings window.
+const OPEN_MENU: &str = "open_menu";
 
 /// Messages from the world's side, waiting for the next client tick.
 static INBOX: Mutex<Vec<Message>> = Mutex::new(Vec::new());
@@ -57,12 +62,10 @@ struct State {
     partial: f32,
     gui_height: f32,
     background_opacity: f32,
-    /// The chosen text colour, once read.
-    color: Option<usize>,
-    /// The screen the colour window is open over.
-    palette: Option<&'static str>,
-    /// The GUI size the window was last drawn at.
-    palette_screen: [f32; 2],
+    values: Values,
+    values_read: bool,
+    /// The settings window, while open.
+    menu: Option<Menu>,
 }
 
 fn state() -> MutexGuard<'static, Option<State>> {
@@ -202,11 +205,15 @@ fn experience_entry(host: &dyn ClientHost, config: &Config, value: u32) -> Entry
     entry
 }
 
-/// Takes `index` as the text colour, for good.
-fn choose(host: &dyn ClientHost, state: &mut State, index: usize) {
-    state.color = Some(index);
-    state.config.text_color = COLORS[index].1;
-    host.set_setting(ID, TEXT_COLOR, &index.to_string());
+/// The settings file, or nothing when there is none yet.
+fn read_values(host: &dyn ClientHost) -> Option<Values> {
+    let path = ConfigPath::new(settings::FILE).ok()?;
+    let bytes = host.config_files().read(&path).ok()?;
+    Some(Values::parse(&String::from_utf8_lossy(&bytes)))
+}
+
+fn click(host: &dyn ClientHost) {
+    host.play_local_sound(&SoundPlay::ui("minecraft:ui.button.click"), 0);
 }
 
 fn labels(host: &dyn ClientHost) -> Labels {
@@ -221,6 +228,84 @@ fn labels(host: &dyn ClientHost) -> Labels {
 }
 
 impl State {
+    /// Reads the settings file; edits made to it by hand are picked up too.
+    fn load(&mut self, host: &dyn ClientHost) {
+        self.values_read = true;
+        self.values = read_values(host).unwrap_or_default();
+        self.config = self.values.config();
+    }
+
+    fn save(&mut self, host: &dyn ClientHost) {
+        self.config = self.values.config();
+        if let Ok(path) = ConfigPath::new(settings::FILE) {
+            // A failed write keeps the choice for this session.
+            let _ = host
+                .config_files()
+                .write(&path, self.values.serialize().as_bytes());
+        }
+    }
+
+    fn close_menu(&mut self, host: &dyn ClientHost) {
+        self.menu = None;
+        self.save(host);
+    }
+
+    /// A left or right press on the settings window.
+    fn press(&mut self, host: &dyn ClientHost, mut menu: Menu, mouse: [f32; 2], back: bool) {
+        if menu.palette {
+            match palette::hit(menu.screen, mouse) {
+                Hit::Color(color) => {
+                    if let Some(index) = OPTIONS.iter().position(|o| o.key == "text_color") {
+                        self.values.0[index] = color as f64;
+                        click(host);
+                        self.save(host);
+                    }
+                }
+                Hit::Done | Hit::Outside => {
+                    menu.palette = false;
+                    click(host);
+                }
+                Hit::Panel => {}
+            }
+            self.menu = Some(menu);
+            return;
+        }
+        match menu::hit(&menu, mouse) {
+            Target::Tab(tab) => {
+                menu.tab = tab;
+                click(host);
+            }
+            Target::Option(index) => match OPTIONS[index].kind {
+                SettingKind::Range { .. } => {
+                    menu.dragging = Some(index);
+                    menu::drag(&menu, &mut self.values, index, mouse[0]);
+                    self.config = self.values.config();
+                }
+                SettingKind::Color(_) => {
+                    menu.palette = true;
+                    click(host);
+                }
+                _ => {
+                    self.values.step(index, back);
+                    click(host);
+                    self.save(host);
+                }
+            },
+            Target::Reset => {
+                self.values = Values::default();
+                click(host);
+                self.save(host);
+            }
+            Target::Done => {
+                click(host);
+                self.close_menu(host);
+                return;
+            }
+            Target::Nothing => {}
+        }
+        self.menu = Some(menu);
+    }
+
     fn add(&mut self, entry: Entry) {
         let height = if self.gui_height > 0.0 {
             self.gui_height
@@ -239,8 +324,9 @@ impl State {
             self.log.entries.clear();
             return;
         };
-        self.config = settings::read(host);
-        self.color = Some(settings::text_color_index(host));
+        if !self.values_read || self.menu.is_none() && self.ticks % HIDDEN_RELOAD == 0 {
+            self.load(host);
+        }
         self.background_opacity = host.gui_options().text_background_opacity;
         if !self.hidden_read || self.ticks % HIDDEN_RELOAD == 0 {
             self.hidden_read = true;
@@ -310,7 +396,14 @@ struct PickUpNotifier;
 #[mod_api::horizon_mod]
 impl Hooks for PickUpNotifier {
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
-        settings::register(r);
+        // Two options that read the same: every press changes the value, which opens the window.
+        let open = ["pickupnotifier.option.open_menu"; 2];
+        let _ = r.register_setting(SettingSpec::choice(
+            OPEN_MENU,
+            "pickupnotifier.setting.open_menu",
+            open,
+            0,
+        ));
         r.payload_handlers()
             .registrar("1")
             .optional()
@@ -373,38 +466,32 @@ impl Hooks for PickUpNotifier {
     }
 
     fn setting_changed(&self, host: &mut dyn ClientHost, event: &mut SettingChangedEvent<'_>) {
-        if event.key != TEXT_COLOR {
+        if event.key != OPEN_MENU {
             return;
         }
         let mut state = state();
         let state = state.get_or_insert_with(State::default);
-        // The button stepped the value on; put the player's colour back and ask for a new one.
-        let stepped = settings::text_color_index(host);
-        let previous = state
-            .color
-            .unwrap_or((stepped + COLORS.len() - 1) % COLORS.len());
-        choose(host, state, previous);
-        state.palette = host.current_screen().map(|_| "");
-        state.palette_screen = [0.0, 0.0];
+        state.load(host);
+        state.menu = Some(Menu::default());
     }
 
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
         let mut state = state();
         let Some(state) = state.as_mut() else { return };
-        let Some(over) = state.palette else { return };
-        if !over.is_empty() && over != event.screen.id {
-            state.palette = None;
+        let Some(mut menu) = state.menu else { return };
+        if !menu.over.is_empty() && menu.over != event.screen.id {
+            state.close_menu(host);
             return;
         }
-        state.palette = Some(event.screen.id);
-        state.palette_screen = event.draw.size();
-        let selected = state.color.unwrap_or(palette::WHITE);
-        palette::draw(
-            &mut *event.draw,
-            event.screen.mouse,
-            selected,
-            &labels(host),
-        );
+        menu.over = event.screen.id;
+        menu.screen = event.draw.size();
+        state.menu = Some(menu);
+        let draw: &mut dyn DrawContext = &mut *event.draw;
+        menu::draw(draw, host, &menu, &state.values, event.screen.mouse);
+        if menu.palette {
+            let selected = state.values.get("text_color") as usize;
+            palette::draw(draw, event.screen.mouse, selected, &labels(host));
+        }
     }
 
     fn screen_mouse_button_pressed_pre(
@@ -416,52 +503,107 @@ impl Hooks for PickUpNotifier {
         let Some(state) = state.as_mut() else {
             return Flow::Continue;
         };
-        if state.palette.is_none() {
+        let Some(menu) = state.menu else {
             return Flow::Continue;
-        }
-        if event.button == 0 {
-            match palette::hit(state.palette_screen, event.screen.mouse) {
-                Hit::Color(index) => choose(host, state, index),
-                Hit::Done | Hit::Outside => state.palette = None,
-                Hit::Panel => {}
-            }
+        };
+        // Left goes forward, right goes back, as vanilla's cycle buttons do with Shift.
+        if event.button == 0 || event.button == 1 {
+            let back = event.button == 1 || event.modifiers & 1 != 0;
+            state.press(host, menu, event.screen.mouse, back);
         }
         // Nothing under the window is clicked through it.
         Flow::Cancel
     }
 
-    fn screen_mouse_scrolled_pre(
+    fn screen_mouse_dragged_pre(
         &self,
         _host: &dyn ClientHost,
-        _event: &mut ScreenMouseScrolledPreEvent<'_>,
+        event: &mut ScreenMouseDraggedPreEvent<'_>,
     ) -> Flow {
-        match state().as_ref() {
-            Some(state) if state.palette.is_some() => Flow::Cancel,
-            _ => Flow::Continue,
+        let mut state = state();
+        let Some(state) = state.as_mut() else {
+            return Flow::Continue;
+        };
+        let Some(menu) = state.menu else {
+            return Flow::Continue;
+        };
+        if let Some(index) = menu.dragging {
+            menu::drag(&menu, &mut state.values, index, event.screen.mouse[0]);
+            state.config = state.values.config();
         }
+        Flow::Cancel
+    }
+
+    fn screen_mouse_button_released_pre(
+        &self,
+        host: &dyn ClientHost,
+        _event: &mut ScreenMouseButtonReleasedPreEvent<'_>,
+    ) -> Flow {
+        let mut state = state();
+        let Some(state) = state.as_mut() else {
+            return Flow::Continue;
+        };
+        let Some(menu) = state.menu.as_mut() else {
+            return Flow::Continue;
+        };
+        if menu.dragging.take().is_some() {
+            click(host);
+            state.save(host);
+        }
+        Flow::Cancel
+    }
+
+    fn screen_mouse_scrolled_pre(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut ScreenMouseScrolledPreEvent<'_>,
+    ) -> Flow {
+        let mut state = state();
+        let Some(state) = state.as_mut() else {
+            return Flow::Continue;
+        };
+        let Some(menu) = state.menu else {
+            return Flow::Continue;
+        };
+        // The wheel nudges the slider under the pointer by one step.
+        if !menu.palette
+            && let Target::Option(index) = menu::hit(&menu, event.screen.mouse)
+            && matches!(OPTIONS[index].kind, SettingKind::Range { .. })
+            && event.scroll[1] != 0.0
+        {
+            state.values.step(index, event.scroll[1] < 0.0);
+            state.save(host);
+        }
+        Flow::Cancel
     }
 
     fn screen_key_pressed_pre(
         &self,
-        _host: &dyn ClientHost,
+        host: &dyn ClientHost,
         event: &mut ScreenKeyPressedPreEvent<'_>,
     ) -> Flow {
         let mut state = state();
         let Some(state) = state.as_mut() else {
             return Flow::Continue;
         };
-        if state.palette.is_none() {
+        let Some(menu) = state.menu.as_mut() else {
             return Flow::Continue;
-        }
+        };
         if event.key.ends_with("escape") || event.key.ends_with("enter") {
-            state.palette = None;
+            if menu.palette {
+                menu.palette = false;
+            } else {
+                state.close_menu(host);
+            }
         }
         Flow::Cancel
     }
 
-    fn screen_closing(&self, _host: &dyn ClientHost, _event: &mut ScreenClosingEvent<'_>) {
-        if let Some(state) = state().as_mut() {
-            state.palette = None;
+    fn screen_closing(&self, host: &dyn ClientHost, _event: &mut ScreenClosingEvent<'_>) {
+        if let Some(state) = state().as_mut()
+            && state.menu.is_some()
+        {
+            state.close_menu(host);
         }
     }
 
