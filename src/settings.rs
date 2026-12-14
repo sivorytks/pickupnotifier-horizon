@@ -1,10 +1,12 @@
 //! The settings on the mod's page in Options > Mods, and their values as the mod uses them.
 
+use crate::palette::{COLORS, WHITE};
 use mod_api::{ClientHost, Registrar, SettingSpec};
 
 /// Offset and size limits of the sliders, in the original's units.
 const MAX_OFFSET: f64 = 200.0;
 const MAX_DISPLAY_TIME: f64 = 600.0;
+pub const TEXT_COLOR: &str = "text_color";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Combine {
@@ -134,6 +136,21 @@ fn range(r: &mut dyn Registrar, key: &str, min: f64, max: f64, step: f64, defaul
     );
 }
 
+/// The button that opens the colour window. Its value is the colour's index and every value
+/// reads the same, so the button never shows a stale name; see `lib.rs`.
+fn text_color(r: &mut dyn Registrar) {
+    let options = vec!["pickupnotifier.option.text_color.open"; COLORS.len()];
+    let _ = r.register_setting(
+        SettingSpec::choice(TEXT_COLOR, label(TEXT_COLOR), options, WHITE)
+            .tooltip(format!("{}.tooltip", label(TEXT_COLOR))),
+    );
+}
+
+pub fn text_color_index(host: &dyn ClientHost) -> usize {
+    host.setting_choice(TEXT_COLOR)
+        .map_or(WHITE, |index| (index as usize).min(COLORS.len() - 1))
+}
+
 pub fn register(r: &mut dyn Registrar) {
     let d = Config::default();
     toggle(r, "include_items", d.include_items);
@@ -158,11 +175,7 @@ pub fn register(r: &mut dyn Registrar) {
     range(r, "move_time", 0.0, 100.0, 5.0, 20.0);
     toggle(r, "fade_out", d.fade_out);
     toggle(r, "draw_sprite", d.draw_sprite);
-    let _ = r.register_setting(SettingSpec::color(
-        "text_color",
-        label("text_color"),
-        d.text_color,
-    ));
+    text_color(r);
     toggle(r, "ignore_rarity", d.ignore_rarity);
     choice(
         r,
@@ -206,7 +219,7 @@ pub fn read(host: &dyn ClientHost) -> Config {
         move_time: number("move_time", 20.0) as i32,
         fade_out: flag("fade_out", d.fade_out),
         draw_sprite: flag("draw_sprite", d.draw_sprite),
-        text_color: host.setting_color("text_color").unwrap_or(d.text_color),
+        text_color: COLORS[text_color_index(host)].1,
         ignore_rarity: flag("ignore_rarity", d.ignore_rarity),
         corner: match pick("screen_corner", 0) {
             1 => Corner::BottomLeft,

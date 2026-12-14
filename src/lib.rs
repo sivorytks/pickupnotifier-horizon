@@ -9,19 +9,23 @@ mod draw;
 mod guess;
 mod log;
 mod message;
+mod palette;
 mod settings;
 
 use crate::guess::Guess;
 use crate::log::{Entry, Kind, Log};
 use crate::message::{Message, Stack};
-use crate::settings::{Combine, Config};
+use crate::palette::{COLORS, Hit, Labels};
+use crate::settings::{Combine, Config, TEXT_COLOR};
 use mod_api::{
     self, ClientHost, ClientPlayerCloneEvent, ClientPlayerLoggingOutEvent, ClientTickPostEvent,
     ConfigPath, DrawContext, Flow, GuiLayer, GuiLayerDrawEvent, GuiLayerPlacement, Hooks,
     IPayloadContext, IPayloadHandler, Identifier, ItemPickedUpPartialEvent, ItemPickedUpPostEvent,
     ItemRarity, ItemResource, ItemStack, PayloadBytes, PayloadHandleError, PayloadId,
     PickupXpEvent, PlayerLoggedInEvent, PlayerPickupArrowEvent, RegisterGuiLayersEvent, Registrar,
-    RegistrationContext, ServerHost,
+    RegistrationContext, ScreenClosingEvent, ScreenKeyPressedPreEvent,
+    ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
+    ServerHost, SettingChangedEvent,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -53,6 +57,12 @@ struct State {
     partial: f32,
     gui_height: f32,
     background_opacity: f32,
+    /// The chosen text colour, once read.
+    color: Option<usize>,
+    /// The screen the colour window is open over.
+    palette: Option<&'static str>,
+    /// The GUI size the window was last drawn at.
+    palette_screen: [f32; 2],
 }
 
 fn state() -> MutexGuard<'static, Option<State>> {
@@ -192,6 +202,24 @@ fn experience_entry(host: &dyn ClientHost, config: &Config, value: u32) -> Entry
     entry
 }
 
+/// Takes `index` as the text colour, for good.
+fn choose(host: &dyn ClientHost, state: &mut State, index: usize) {
+    state.color = Some(index);
+    state.config.text_color = COLORS[index].1;
+    host.set_setting(ID, TEXT_COLOR, &index.to_string());
+}
+
+fn labels(host: &dyn ClientHost) -> Labels {
+    let word =
+        |key: &str, english: &str| host.translate(key).unwrap_or_else(|| english.to_string());
+    Labels {
+        title: word("pickupnotifier.setting.text_color", "Text color"),
+        done: word("gui.done", "Done"),
+        names: COLORS.map(|(name, _)| word(&format!("pickupnotifier.color.{name}"), name)),
+        sample: word("pickupnotifier.palette.sample", "1x Golden Apple"),
+    }
+}
+
 impl State {
     fn add(&mut self, entry: Entry) {
         let height = if self.gui_height > 0.0 {
@@ -212,6 +240,7 @@ impl State {
             return;
         };
         self.config = settings::read(host);
+        self.color = Some(settings::text_color_index(host));
         self.background_opacity = host.gui_options().text_background_opacity;
         if !self.hidden_read || self.ticks % HIDDEN_RELOAD == 0 {
             self.hidden_read = true;
@@ -340,6 +369,99 @@ impl Hooks for PickUpNotifier {
         if let Some(state) = state().as_mut() {
             state.log.entries.clear();
             state.guess.reset();
+        }
+    }
+
+    fn setting_changed(&self, host: &mut dyn ClientHost, event: &mut SettingChangedEvent<'_>) {
+        if event.key != TEXT_COLOR {
+            return;
+        }
+        let mut state = state();
+        let state = state.get_or_insert_with(State::default);
+        // The button stepped the value on; put the player's colour back and ask for a new one.
+        let stepped = settings::text_color_index(host);
+        let previous = state
+            .color
+            .unwrap_or((stepped + COLORS.len() - 1) % COLORS.len());
+        choose(host, state, previous);
+        state.palette = host.current_screen().map(|_| "");
+        state.palette_screen = [0.0, 0.0];
+    }
+
+    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+        let mut state = state();
+        let Some(state) = state.as_mut() else { return };
+        let Some(over) = state.palette else { return };
+        if !over.is_empty() && over != event.screen.id {
+            state.palette = None;
+            return;
+        }
+        state.palette = Some(event.screen.id);
+        state.palette_screen = event.draw.size();
+        let selected = state.color.unwrap_or(palette::WHITE);
+        palette::draw(
+            &mut *event.draw,
+            event.screen.mouse,
+            selected,
+            &labels(host),
+        );
+    }
+
+    fn screen_mouse_button_pressed_pre(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut ScreenMouseButtonPressedPreEvent<'_>,
+    ) -> Flow {
+        let mut state = state();
+        let Some(state) = state.as_mut() else {
+            return Flow::Continue;
+        };
+        if state.palette.is_none() {
+            return Flow::Continue;
+        }
+        if event.button == 0 {
+            match palette::hit(state.palette_screen, event.screen.mouse) {
+                Hit::Color(index) => choose(host, state, index),
+                Hit::Done | Hit::Outside => state.palette = None,
+                Hit::Panel => {}
+            }
+        }
+        // Nothing under the window is clicked through it.
+        Flow::Cancel
+    }
+
+    fn screen_mouse_scrolled_pre(
+        &self,
+        _host: &dyn ClientHost,
+        _event: &mut ScreenMouseScrolledPreEvent<'_>,
+    ) -> Flow {
+        match state().as_ref() {
+            Some(state) if state.palette.is_some() => Flow::Cancel,
+            _ => Flow::Continue,
+        }
+    }
+
+    fn screen_key_pressed_pre(
+        &self,
+        _host: &dyn ClientHost,
+        event: &mut ScreenKeyPressedPreEvent<'_>,
+    ) -> Flow {
+        let mut state = state();
+        let Some(state) = state.as_mut() else {
+            return Flow::Continue;
+        };
+        if state.palette.is_none() {
+            return Flow::Continue;
+        }
+        if event.key.ends_with("escape") || event.key.ends_with("enter") {
+            state.palette = None;
+        }
+        Flow::Cancel
+    }
+
+    fn screen_closing(&self, _host: &dyn ClientHost, _event: &mut ScreenClosingEvent<'_>) {
+        if let Some(state) = state().as_mut() {
+            state.palette = None;
         }
     }
 

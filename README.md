@@ -11,7 +11,8 @@ A port of [Pick Up Notifier](https://modrinth.com/mod/pick-up-notifier) by Fuzs
 - A row for each pickup, with the icon, name (in its rarity colour) and amount.
 - Repeated pickups merge into one row. Old rows slide out and fade.
 - Settings in Options > Mods > Pick Up Notifier: what to show, merging, time on screen, movement,
-  screen corner, offsets, size, amount style, inventory total and background (none, chat, tooltip).
+  screen corner, offsets, size, amount style, inventory total, background (none, chat, tooltip) and text colour, picked from the
+  sixteen chat colours in a window over the settings page (mouse only).
 - Items to never show: one id (`minecraft:dirt`) or whole mod (`somemod:*`) per line in
   `config/pickupnotifier-hidden.txt`. The file is created on first run and re-read every 5 seconds.
 - English and Russian.
@@ -33,7 +34,6 @@ Turn it off with "Guess on other servers".
   picked icon bounces by growing instead of squashing.
 - Four screen corners instead of nine positions.
 - The hidden items list is a file, not a config screen entry, and takes no item tags.
-- Text colour is any colour, not one of the chat colours.
 - No backpack integration and no separate server settings.
 
 ## Worlds
