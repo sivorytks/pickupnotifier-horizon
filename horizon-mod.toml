@@ -1,5 +1,5 @@
 id = "pickupnotifier"
-name = "Pick Up Notifier (Unofficial)"
+name = "Pick Up Notifier (unofficial port)"
 version = "0.1.0"
 description = "Be notified about all the things you've just collected."
 authors = ["sivorytks"]
@@ -10,6 +10,6 @@ side = "client"
 capabilities = ["registries"]
 
 [wasm]
-sha512 = "332e9db528ed530d0baeaa9d74bad6a4cccd6af79c7652771ad86f6c0ccb0cf0ccff1b9374098d5ee486f1b6143d11935496473078f595b203135bab6300ad16"
+sha512 = "772ceba8a4b496339a218180329cfaa82911b4aba062c500586398cd17e1a577c0a1afdc54ad0f34c46b47d27df5b813b5d23f5863f54c315d4f3891b5fcc59b"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"
 

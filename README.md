@@ -1,4 +1,4 @@
-# Pick Up Notifier (Unofficial) for Horizon
+# Pick Up Notifier (unofficial port) for Horizon
 
 Shows what you have just picked up: items, arrows and experience, in a list at the edge of the screen.
 

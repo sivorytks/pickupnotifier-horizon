@@ -1,4 +1,4 @@
-//! Pick Up Notifier (Unofficial): a port of Pick Up Notifier by Fuzs
+//! Pick Up Notifier (unofficial port): a port of Pick Up Notifier by Fuzs
 //! (https://github.com/Fuzss/pickupnotifier, MPL-2.0) to Horizon.
 //!
 //! The world's side (singleplayer, a LAN host or a server with the mod) reports each pickup
