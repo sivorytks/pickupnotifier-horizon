@@ -151,14 +151,40 @@ pub fn text_color_index(host: &dyn ClientHost) -> usize {
         .map_or(WHITE, |index| (index as usize).min(COLORS.len() - 1))
 }
 
+/// A section heading. Horizon's settings page is one flat list with no headings of its own, so
+/// this is a choice with a single option: its row names the section and clicking changes nothing.
+fn section(r: &mut dyn Registrar, name: &str) {
+    let key = format!("section_{name}");
+    let _ = r.register_setting(SettingSpec::choice(
+        key.clone(),
+        label(&key),
+        ["pickupnotifier.option.section"],
+        0,
+    ));
+}
+
 pub fn register(r: &mut dyn Registrar) {
     let d = Config::default();
+
+    section(r, "pickups");
     toggle(r, "include_items", d.include_items);
     toggle(r, "include_experience", d.include_experience);
     toggle(r, "include_arrows", d.include_arrows);
     toggle(r, "experience_value", d.experience_value);
     toggle(r, "disable_in_creative", d.disable_in_creative);
     toggle(r, "guess_pickups", d.guess_pickups);
+
+    section(r, "row");
+    toggle(r, "draw_sprite", d.draw_sprite);
+    toggle(r, "item_name", d.item_name);
+    choice(r, "display_amount", &["off", "sprite", "text", "both"], 2);
+    toggle(r, "single_count", d.single_count);
+    toggle(r, "inventory_count", d.inventory_count);
+    choice(r, "background", &["none", "chat", "tooltip"], 1);
+    text_color(r);
+    toggle(r, "ignore_rarity", d.ignore_rarity);
+
+    section(r, "timing");
     choice(
         r,
         "combine_entries",
@@ -174,9 +200,8 @@ pub fn register(r: &mut dyn Registrar) {
     );
     range(r, "move_time", 0.0, 100.0, 5.0, 20.0);
     toggle(r, "fade_out", d.fade_out);
-    toggle(r, "draw_sprite", d.draw_sprite);
-    text_color(r);
-    toggle(r, "ignore_rarity", d.ignore_rarity);
+
+    section(r, "layout");
     choice(
         r,
         "screen_corner",
@@ -187,11 +212,6 @@ pub fn register(r: &mut dyn Registrar) {
     range(r, "offset_y", 0.0, MAX_OFFSET, 1.0, 4.0);
     range(r, "max_height", 0.1, 1.0, 0.05, 0.5);
     range(r, "display_scale", 1.0, 24.0, 1.0, 4.0);
-    choice(r, "display_amount", &["off", "sprite", "text", "both"], 2);
-    toggle(r, "inventory_count", d.inventory_count);
-    toggle(r, "single_count", d.single_count);
-    choice(r, "background", &["none", "chat", "tooltip"], 1);
-    toggle(r, "item_name", d.item_name);
 }
 
 pub fn read(host: &dyn ClientHost) -> Config {

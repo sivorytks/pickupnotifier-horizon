@@ -1,4 +1,9 @@
 {
+  "pickupnotifier.setting.section_pickups": "§ePickups",
+  "pickupnotifier.setting.section_row": "§eRow",
+  "pickupnotifier.setting.section_timing": "§eMerging and timing",
+  "pickupnotifier.setting.section_layout": "§ePosition and size",
+  "pickupnotifier.option.section": "§e▼",
   "pickupnotifier.color.black": "Black",
   "pickupnotifier.color.dark_blue": "Dark Blue",
   "pickupnotifier.color.dark_green": "Dark Green",

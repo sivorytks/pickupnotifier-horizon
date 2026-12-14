@@ -1,4 +1,9 @@
 {
+  "pickupnotifier.setting.section_pickups": "§eЧто показывать",
+  "pickupnotifier.setting.section_row": "§eВид строки",
+  "pickupnotifier.setting.section_timing": "§eОбъединение и время",
+  "pickupnotifier.setting.section_layout": "§eПоложение и размер",
+  "pickupnotifier.option.section": "§e▼",
   "pickupnotifier.color.black": "Чёрный",
   "pickupnotifier.color.dark_blue": "Тёмно-синий",
   "pickupnotifier.color.dark_green": "Тёмно-зелёный",
